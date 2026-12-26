@@ -65,6 +65,8 @@ mod test_agent_migration;
 mod test_property;
 #[cfg(all(test, feature = "legacy-tests"))]
 mod test_protocol_fee;
+#[cfg(test)]
+mod test_retry_transaction;
 #[cfg(all(test, feature = "legacy-tests"))]
 mod test_roles;
 #[cfg(all(test, feature = "legacy-tests"))]
@@ -84,6 +86,8 @@ mod test_volume_cap;
 #[cfg(test)]
 mod test_issue_1832;
 #[cfg(test)]
+mod test_issue_1835;
+#[cfg(test)]
 mod test_issues_1826_1827_1828_1829;
 
 
@@ -101,6 +105,8 @@ mod test_recipient_verification;
 mod governance;
 #[cfg(all(test, feature = "legacy-tests"))]
 mod test_governance;
+#[cfg(test)]
+mod test_governance_paused;
 #[cfg(all(test, feature = "legacy-tests"))]
 mod test_governance_property;
 #[cfg(test)]
@@ -377,7 +383,7 @@ pub struct SwiftRemitContract;
 // Configurable Values at Deployment:
 // - initial fee_bps: Set during initialize(), can be any value 0-10000
 //   This value can be configured via the INITIAL_FEE_BPS environment variable
-//   in deployment scripts (deploy.sh, deploy.ps1)
+//   in deployment scripts (scripts/deploy.sh, scripts/deploy.ps1)
 //
 // Runtime Configurable Values:
 // - fee_bps: Can be updated by admin via update_fee()
@@ -673,8 +679,9 @@ impl SwiftRemitContract {
     /// via `get_oracle_rate()` and the rate is logged alongside new remittances when
     /// the `oracle` feature flag is enabled.
     ///
-    /// Passing a staleness window of `0` retains the current window (or the default
-    /// of `ORACLE_STALENESS_LEDGERS` if not previously set).
+    /// Passing `None` retains the current window (or the default of
+    /// `ORACLE_STALENESS_LEDGERS` if not previously set). An explicit window must
+    /// be between `ORACLE_STALENESS_MIN_LEDGERS` and `ORACLE_STALENESS_MAX_LEDGERS`.
     ///
     /// # Authorization
     ///
@@ -684,6 +691,8 @@ impl SwiftRemitContract {
     ///
     /// * `ContractError::InvalidOracleAddress` — the oracle address is the contract
     ///   itself or is otherwise invalid.
+    /// * `ContractError::InvalidStalenessWindow` — the supplied staleness window is
+    ///   zero or above `ORACLE_STALENESS_MAX_LEDGERS`.
     /// * `ContractError::Unauthorized` — caller is not an admin.
     pub fn set_oracle(
         env: Env,
@@ -694,15 +703,30 @@ impl SwiftRemitContract {
         caller.require_auth();
         require_admin(&env, &caller)?;
 
+        let old_oracle = oracle::get_oracle_address(&env);
+
         // Validate and store oracle address.
         oracle::configure_oracle(&env, &oracle)?;
 
-        // Update staleness window if explicitly provided.
+        // Update staleness window if explicitly provided. #1836: a window of 0
+        // (or an absurdly large one) is rejected rather than silently ignored.
         if let Some(window) = staleness_window_ledgers {
-            if window > 0 {
-                oracle::set_staleness_window(&env, window);
+            if window < oracle::ORACLE_STALENESS_MIN_LEDGERS
+                || window > oracle::ORACLE_STALENESS_MAX_LEDGERS
+            {
+                return Err(ContractError::InvalidStalenessWindow);
             }
+            oracle::set_staleness_window(&env, window);
         }
+
+        let staleness_window = oracle::get_staleness_window(&env);
+        crate::events::emit_oracle_updated(
+            &env,
+            caller,
+            old_oracle,
+            oracle,
+            staleness_window,
+        );
 
         Ok(())
     }
@@ -1776,7 +1800,23 @@ impl SwiftRemitContract {
     /// stuck in `Processing` (admin only).
     pub fn set_processing_timeout(env: Env, caller: Address, seconds: u64) -> Result<(), ContractError> {
         require_admin(&env, &caller)?;
+        // #1834: bound the timeout so it can neither be zero (instant recovery
+        // while an agent is mid-payout) nor so large that the recovery
+        // deadline overflows.
+        if seconds < crate::config::MIN_PROCESSING_TIMEOUT_SECONDS
+            || seconds > crate::config::MAX_PROCESSING_TIMEOUT_SECONDS
+        {
+            return Err(ContractError::InvalidProcessingTimeout);
+        }
+        let old = storage::get_processing_timeout(&env);
         storage::set_processing_timeout(&env, seconds);
+        crate::events::emit_config_updated(
+            &env,
+            soroban_sdk::symbol_short!("proc_to"),
+            old,
+            seconds,
+            caller.clone(),
+        );
         Ok(())
     }
 

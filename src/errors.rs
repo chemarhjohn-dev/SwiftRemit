@@ -307,7 +307,7 @@ pub enum ContractError {
     RecipientHashMismatch = 75,
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // Misc / Extended Errors (76-90)
+    // Misc / Extended Errors (76-89)
     // ═══════════════════════════════════════════════════════════════════════════
 
     /// Migration validation failed.
@@ -324,6 +324,8 @@ pub enum ContractError {
 
     /// Generic "not found" error for miscellaneous lookups.
     NotFound = 80,
+
+    // Codes 81 and 82 are intentionally unassigned to preserve the published numbering.
 
     /// Evidence hash for a dispute is not a valid 32-byte SHA-256 commitment.
     MalformedEvidenceHash = 83,
@@ -352,4 +354,16 @@ pub enum ContractError {
 
     /// Migration abort operation.
     AbortMigration = 90,
+
+    /// Processing timeout is outside the permitted range (#1834).
+    ///
+    /// Must be between `config::MIN_PROCESSING_TIMEOUT_SECONDS` (1 hour) and
+    /// `config::MAX_PROCESSING_TIMEOUT_SECONDS` (30 days).
+    InvalidProcessingTimeout = 91,
+
+    /// Oracle staleness window is outside the permitted range (#1836).
+    ///
+    /// Must be between `oracle::ORACLE_STALENESS_MIN_LEDGERS` (1) and
+    /// `oracle::ORACLE_STALENESS_MAX_LEDGERS` (1_000_000 ledgers).
+    InvalidStalenessWindow = 92,
 }
