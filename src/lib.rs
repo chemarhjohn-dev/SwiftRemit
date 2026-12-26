@@ -65,6 +65,8 @@ mod test_agent_migration;
 mod test_property;
 #[cfg(all(test, feature = "legacy-tests"))]
 mod test_protocol_fee;
+#[cfg(test)]
+mod test_retry_transaction;
 #[cfg(all(test, feature = "legacy-tests"))]
 mod test_roles;
 #[cfg(all(test, feature = "legacy-tests"))]
@@ -103,6 +105,8 @@ mod test_recipient_verification;
 mod governance;
 #[cfg(all(test, feature = "legacy-tests"))]
 mod test_governance;
+#[cfg(test)]
+mod test_governance_paused;
 #[cfg(all(test, feature = "legacy-tests"))]
 mod test_governance_property;
 #[cfg(test)]
@@ -380,7 +384,7 @@ pub struct SwiftRemitContract;
 // Configurable Values at Deployment:
 // - initial fee_bps: Set during initialize(), can be any value 0-10000
 //   This value can be configured via the INITIAL_FEE_BPS environment variable
-//   in deployment scripts (deploy.sh, deploy.ps1)
+//   in deployment scripts (scripts/deploy.sh, scripts/deploy.ps1)
 //
 // Runtime Configurable Values:
 // - fee_bps: Can be updated by admin via update_fee()

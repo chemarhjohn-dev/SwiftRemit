@@ -257,7 +257,7 @@ fn contract_error_discriminants_are_unique() {
 /// Exhaustive match: adding a variant to `ContractError` breaks compilation
 /// here until it is added to `CONTRACT_ERRORS`.
 fn code_of(error: ContractError) -> u32 {
-    match error {
+    let pinned_code = match error {
         ContractError::AlreadyInitialized => 1,
         ContractError::NotInitialized => 2,
         ContractError::InvalidAmount => 3,
@@ -435,6 +435,9 @@ fn contract_error_variants_are_all_enumerated() {
             "MalformedEvidenceHash" => ContractError::MalformedEvidenceHash,
             "DisputeWindowTooLong" => ContractError::DisputeWindowTooLong,
             "EscrowNotYetExpired" => ContractError::EscrowNotYetExpired,
+            "InvalidExpiry" => ContractError::InvalidExpiry,
+            "AdminProposalExpired" => ContractError::AdminProposalExpired,
+            "ProcessingTimeoutNotReached" => ContractError::ProcessingTimeoutNotReached,
             "TokenNotSep41" => ContractError::TokenNotSep41,
             "InvalidProcessingTimeout" => ContractError::InvalidProcessingTimeout,
             other => {
